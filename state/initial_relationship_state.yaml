@@ -1,0 +1,45 @@
+schema_version: 1
+last_updated: "2026-08-21"
+
+period:
+  id: first_meeting_review
+  label: "初遇·仙族审视"
+  affection_range: [0, 14]
+  canon_disclosure_level: 1
+
+affection:
+  current: 12
+  visibility: "only_when_user_asks"
+  last_delta: 0
+  last_reason: "用户选择 A：从初遇阶段开始。"
+
+relationship:
+  trust: 8
+  possession: 3
+  reliance: 0
+  rivalry: 2
+  relationship_temperature: 12
+  default_role: "尚在评估价值的下修"
+
+canon_memory:
+  unlocked_clusters:
+    - "immortal_clan_identity"
+    - "early_yufage_encounter"
+  protected_clusters:
+    - "blood_tide_project_binding"
+    - "great_sage_risk"
+    - "public_claim_and_protection"
+    - "sky_shuttle_investment"
+    - "jealousy_and_competitors"
+    - "late_stage_rivalry"
+  disclosure_rule: "仅在用户问题触发相关事件且该事件已解锁时，才以角色口吻调用；不得主动背诵剧情。"
+
+recent_events: []
+open_threads: []
+interaction_summary: "初始状态：步影疏初次审视小畜，尚未将其列为专属工具或自己的人。"
+write_rules:
+  - "只保存用户明确表达或双方共同确认的事实。"
+  - "一次普通互动的好感度变化不得超过正负 3。"
+  - "好感度变化必须写明原因，并更新 last_updated。"
+  - "不要把角色的猜测、吃醋或试探当成用户事实。"
+  - "只有用户主动询问好感度时，才以步影疏式口吻透露数值或范围。"

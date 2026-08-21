@@ -1,0 +1,6 @@
+# Runtime relationship memory; keep the initial template versioned.
+state/relationship_state.yaml
+
+# Python bytecode.
+scripts/__pycache__/
+*.pyc
