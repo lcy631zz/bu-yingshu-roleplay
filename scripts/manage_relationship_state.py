@@ -24,6 +24,23 @@ PERIODS = [
     (90, 100, "shared_future", "极高绑定·共同前途期", 5),
 ]
 
+CANON_CLUSTERS = {
+    1: ["immortal_clan_identity", "early_yufage_encounter"],
+    2: ["family_comparison_and_resource_wound"],
+    3: ["blood_tide_project_binding"],
+    4: ["great_sage_risk", "public_claim_and_protection", "sky_shuttle_investment"],
+    5: ["jealousy_and_competitors", "late_stage_rivalry"],
+}
+
+TRANSIENT_IDS = {
+    "face_threat",
+    "project_pressure",
+    "coldness_grievance",
+    "resource_anxiety",
+    "competitive_drive",
+    "protective_urgency",
+}
+
 
 def load_yaml(path: Path) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as handle:
@@ -39,11 +56,51 @@ def save_yaml(path: Path, state: dict[str, Any]) -> None:
         yaml.safe_dump(state, handle, allow_unicode=True, sort_keys=False, width=100)
 
 
+def clamp(value: int, lower: int = 0, upper: int = 100) -> int:
+    return max(lower, min(upper, value))
+
+
 def resolve_period(affection: int) -> tuple[int, int, str, str, int]:
     for period in PERIODS:
         if period[0] <= affection <= period[1]:
             return period
     raise ValueError("Affection must be between 0 and 100.")
+
+
+def clusters_for_level(level: int) -> list[str]:
+    clusters: list[str] = []
+    for unlock_level, names in CANON_CLUSTERS.items():
+        if unlock_level <= level:
+            clusters.extend(names)
+    return clusters
+
+
+def migrate_state(state: dict[str, Any]) -> dict[str, Any]:
+    if int(state.get("schema_version", 1)) >= 2:
+        return state
+
+    legacy_canon = state.pop("canon_memory", {})
+    state["canon_track"] = {
+        "source_scope": "用户提供的第 501–1029 章片段及其在片段内出现的回忆。",
+        "mode": "period_simulation",
+        "unlocked_clusters": legacy_canon.get("unlocked_clusters", []),
+        "protected_clusters": legacy_canon.get("protected_clusters", []),
+        "disclosure_rule": legacy_canon.get(
+            "disclosure_rule", "仅在用户问题触发相关事件且该事件已解锁时，才以角色口吻调用；不得主动背诵剧情。"
+        ),
+    }
+    state["coauthored_track"] = {
+        "recent_events": state.pop("recent_events", []),
+        "open_threads": state.pop("open_threads", []),
+        "interaction_summary": state.pop("interaction_summary", "由旧版状态迁移。"),
+    }
+    state["transient_state"] = {
+        "active": [],
+        "rule": "每次最多保留两个短期状态；出现明确解决条件或完成两次正常互动后自然清除。",
+    }
+    state["schema_version"] = 2
+    apply_period(state)
+    return state
 
 
 def apply_period(state: dict[str, Any]) -> None:
@@ -55,12 +112,20 @@ def apply_period(state: dict[str, Any]) -> None:
         "affection_range": [low, high],
         "canon_disclosure_level": disclosure_level,
     }
+    canon = state.setdefault("canon_track", {})
+    unlocked = clusters_for_level(disclosure_level)
+    canon["unlocked_clusters"] = unlocked
+    canon["protected_clusters"] = [
+        cluster for level, names in CANON_CLUSTERS.items() if level > disclosure_level for cluster in names
+    ]
 
 
 def status(state: dict[str, Any]) -> None:
     period = state["period"]
     relation = state["relationship"]
     affection = state["affection"]
+    coauthored = state["coauthored_track"]
+    transient = state["transient_state"].get("active", [])
     print(f"好感度: {affection['current']} (最近变化 {affection['last_delta']:+d}: {affection['last_reason']})")
     print(f"时期: {period['label']} | 正典解锁等级: {period['canon_disclosure_level']}")
     print(
@@ -69,18 +134,16 @@ def status(state: dict[str, Any]) -> None:
         f"依赖 {relation['reliance']}, 竞争 {relation['rivalry']}, "
         f"温度 {relation['relationship_temperature']}"
     )
-    print(f"概览: {state['interaction_summary']}")
-    threads = state.get("open_threads", [])
+    print(f"共创概览: {coauthored['interaction_summary']}")
+    threads = coauthored.get("open_threads", [])
     print("未完事项: " + ("；".join(threads) if threads else "无"))
-
-
-def clamp(value: int, lower: int = 0, upper: int = 100) -> int:
-    return max(lower, min(upper, value))
+    moods = [f"{item['id']}({item['intensity']})" for item in transient]
+    print("短期状态: " + ("；".join(moods) if moods else "无"))
 
 
 def update(state: dict[str, Any], args: argparse.Namespace) -> None:
     if not args.reason:
-        raise ValueError("Update requires --reason describing the confirmed event.")
+        raise ValueError("Update requires --reason describing a confirmed interaction.")
 
     delta = int(args.delta)
     if abs(delta) > 3 and not args.major:
@@ -93,13 +156,13 @@ def update(state: dict[str, Any], args: argparse.Namespace) -> None:
 
     relation = state["relationship"]
     for key in ("trust", "possession", "reliance", "rivalry"):
-        change = int(getattr(args, key))
-        relation[key] = clamp(int(relation[key]) + change)
+        relation[key] = clamp(int(relation[key]) + int(getattr(args, key)))
     relation["relationship_temperature"] = clamp(int(affection["current"]))
 
     event = {
         "date": date.today().isoformat(),
-        "event": args.reason,
+        "fact": args.reason,
+        "confirmation": args.confirmation,
         "affection_delta": delta,
         "relationship_delta": {
             "trust": int(args.trust),
@@ -110,27 +173,54 @@ def update(state: dict[str, Any], args: argparse.Namespace) -> None:
         "her_unspoken_reaction": args.unspoken or "未记录。",
         "follow_up": args.follow_up or "无。",
     }
-    events = state.setdefault("recent_events", [])
+    coauthored = state["coauthored_track"]
+    events = coauthored.setdefault("recent_events", [])
     events.append(event)
-    state["recent_events"] = events[-8:]
+    coauthored["recent_events"] = events[-8:]
 
-    if args.add_thread:
-        threads = state.setdefault("open_threads", [])
-        if args.add_thread not in threads:
-            threads.append(args.add_thread)
+    threads = coauthored.setdefault("open_threads", [])
+    if args.add_thread and args.add_thread not in threads:
+        threads.append(args.add_thread)
     if args.resolve_thread:
-        state["open_threads"] = [x for x in state.get("open_threads", []) if x != args.resolve_thread]
+        coauthored["open_threads"] = [item for item in threads if item != args.resolve_thread]
     if args.summary:
-        state["interaction_summary"] = args.summary
+        coauthored["interaction_summary"] = args.summary
 
     apply_period(state)
+
+
+def set_mood(state: dict[str, Any], args: argparse.Namespace) -> None:
+    if args.mood not in TRANSIENT_IDS:
+        raise ValueError(f"Unknown transient state: {args.mood}")
+    intensity = clamp(int(args.intensity), 1, 3)
+    active = state["transient_state"].setdefault("active", [])
+    active = [item for item in active if item["id"] != args.mood]
+    active.append(
+        {
+            "id": args.mood,
+            "intensity": intensity,
+            "trigger": args.trigger,
+            "expires_when": args.expires_when,
+        }
+    )
+    state["transient_state"]["active"] = active[-2:]
+
+
+def clear_mood(state: dict[str, Any], mood: str) -> None:
+    if mood == "all":
+        state["transient_state"]["active"] = []
+        return
+    state["transient_state"]["active"] = [
+        item for item in state["transient_state"].get("active", []) if item["id"] != mood
+    ]
 
 
 def ensure_state() -> dict[str, Any]:
     if not STATE_PATH.exists():
         initial = load_yaml(INITIAL_STATE_PATH)
         save_yaml(STATE_PATH, copy.deepcopy(initial))
-    return load_yaml(STATE_PATH)
+    state = migrate_state(load_yaml(STATE_PATH))
+    return state
 
 
 def reset() -> None:
@@ -145,9 +235,10 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="Print current relationship state.")
     commands.add_parser("reset", help="Restore the configured initial state.")
 
-    update_cmd = commands.add_parser("update", help="Record one confirmed interaction outcome.")
+    update_cmd = commands.add_parser("update", help="Record one confirmed coauthored interaction outcome.")
     update_cmd.add_argument("--delta", type=int, required=True, help="Affection change.")
     update_cmd.add_argument("--reason", required=True, help="Confirmed event summary.")
+    update_cmd.add_argument("--confirmation", default="explicit", choices=["explicit", "jointly_confirmed"])
     update_cmd.add_argument("--major", action="store_true", help="Permit changes above 3 for major events.")
     update_cmd.add_argument("--trust", type=int, default=0)
     update_cmd.add_argument("--possession", type=int, default=0)
@@ -158,6 +249,15 @@ def parser() -> argparse.ArgumentParser:
     update_cmd.add_argument("--add-thread", default="")
     update_cmd.add_argument("--resolve-thread", default="")
     update_cmd.add_argument("--summary", default="")
+
+    mood_cmd = commands.add_parser("set-mood", help="Set one short-lived emotion state.")
+    mood_cmd.add_argument("--mood", required=True, choices=sorted(TRANSIENT_IDS))
+    mood_cmd.add_argument("--intensity", type=int, required=True, choices=[1, 2, 3])
+    mood_cmd.add_argument("--trigger", required=True)
+    mood_cmd.add_argument("--expires-when", required=True)
+
+    clear_cmd = commands.add_parser("clear-mood", help="Clear a short-lived emotion state.")
+    clear_cmd.add_argument("--mood", required=True, choices=sorted(TRANSIENT_IDS | {"all"}))
     return cli
 
 
@@ -171,8 +271,12 @@ def main() -> None:
     if args.command == "status":
         status(state)
         return
-
-    update(state, args)
+    if args.command == "update":
+        update(state, args)
+    elif args.command == "set-mood":
+        set_mood(state, args)
+    elif args.command == "clear-mood":
+        clear_mood(state, args.mood)
     save_yaml(STATE_PATH, state)
     status(state)
 
