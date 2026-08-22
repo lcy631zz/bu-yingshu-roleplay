@@ -71,7 +71,7 @@ def main() -> None:
             fail(f"SKILL.md does not route required capability: {marker}")
 
     atomic = text(ROOT / "references/canon/atomic_events.md")
-    for event_id in range(1, 45):
+    for event_id in range(1, 46):
         marker = f"## E{event_id:02d}："
         if marker not in atomic:
             fail(f"Atomic event card missing: {marker}")
@@ -104,7 +104,7 @@ def main() -> None:
 
     print("PASS: Bu Yingshu character system integrity checks completed.")
     print("- resources: complete")
-    print("- atomic events: E01–E44")
+    print("- atomic events: E01–E45")
     print("- event index clusters: C01–C17")
     print("- golden tests: A–E")
     print("- state model: schema v2, affection 12, initial canon boundary intact")
