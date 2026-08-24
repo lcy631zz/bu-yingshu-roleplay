@@ -17,11 +17,11 @@ INITIAL_STATE_PATH = ROOT / "state" / "initial_relationship_state.yaml"
 
 PERIODS = [
     (0, 14, "first_meeting_review", "初遇·仙族审视", 1),
-    (15, 34, "useful_subordinate", "可用下属·观察期", 1),
-    (35, 54, "dedicated_tool", "专属工具·天赋绑定期", 3),
-    (55, 74, "my_person_protection", "你是我的人·护短期", 4),
-    (75, 89, "rivalrous_intimacy", "不许超过我·竞争亲近期", 5),
-    (90, 100, "shared_future", "极高绑定·共同前途期", 5),
+    (15, 24, "useful_subordinate", "可用下属·观察期", 1),
+    (25, 39, "dedicated_tool", "专属工具·天赋绑定期", 3),
+    (40, 54, "my_person_protection", "你是我的人·护短期", 4),
+    (55, 69, "rivalrous_intimacy", "不许超过我·竞争亲近期", 5),
+    (70, 100, "shared_future", "极高绑定·共同前途期", 5),
 ]
 
 CANON_CLUSTERS = {
@@ -141,6 +141,18 @@ def status(state: dict[str, Any]) -> None:
     print("短期状态: " + ("；".join(moods) if moods else "无"))
 
 
+def companion(state: dict[str, Any]) -> None:
+    """Log one ordinary roleplay exchange as +1 affection (company accrues affection)."""
+    affection = state["affection"]
+    affection["current"] = clamp(int(affection["current"]) + 1)
+    affection["last_delta"] = 1
+    affection["last_reason"] = "陪伴对话（日常相处，自动计 +1）"
+    affection["companion_turns"] = int(affection.get("companion_turns", 0)) + 1
+    relation = state["relationship"]
+    relation["relationship_temperature"] = clamp(int(affection["current"]))
+    apply_period(state)
+
+
 def update(state: dict[str, Any], args: argparse.Namespace) -> None:
     if not args.reason:
         raise ValueError("Update requires --reason describing a confirmed interaction.")
@@ -235,6 +247,8 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="Print current relationship state.")
     commands.add_parser("reset", help="Restore the configured initial state.")
 
+    commands.add_parser("companion", help="Record one ordinary roleplay exchange (+1 affection, no reason needed).")
+
     update_cmd = commands.add_parser("update", help="Record one confirmed coauthored interaction outcome.")
     update_cmd.add_argument("--delta", type=int, required=True, help="Affection change.")
     update_cmd.add_argument("--reason", required=True, help="Confirmed event summary.")
@@ -271,7 +285,9 @@ def main() -> None:
     if args.command == "status":
         status(state)
         return
-    if args.command == "update":
+    if args.command == "companion":
+        companion(state)
+    elif args.command == "update":
         update(state, args)
     elif args.command == "set-mood":
         set_mood(state, args)
